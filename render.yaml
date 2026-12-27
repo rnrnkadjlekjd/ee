@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: steel-continent-1950
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start

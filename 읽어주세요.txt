@@ -1,0 +1,20 @@
+강철의 대륙 1950 - 독립 서버판
+
+[필요한 것] 컴퓨터, GitHub 계정(무료), Render 계정(무료)
+
+1. 이 압축을 풉니다.
+2. github.com 에 가입하고 New repository 로 저장소를 만듭니다. (이름 예: steel-continent)
+3. 저장소 화면에서 uploading an existing file 을 누르고, 압축을 푼 폴더 '안의 파일 전부'를 끌어다 놓은 뒤 Commit changes 를 누릅니다.
+   폴더째가 아니라 파일들을 올려야 합니다. package.json 이 저장소 첫 화면에 바로 보이면 맞습니다.
+4. render.com 에 GitHub 계정으로 가입합니다.
+5. New > Web Service 를 누르고 방금 만든 저장소를 고릅니다.
+6. 아래처럼 맞추고 배포(Deploy) 버튼을 누릅니다.
+   Language: Node
+   Region: Singapore (한국에서 가장 가까움)
+   Build Command: npm install
+   Start Command: npm start
+   Instance Type: Free
+7. 몇 분 뒤 위쪽에 https://....onrender.com 주소가 나옵니다. 이 주소가 공개 링크입니다.
+
+[내 컴퓨터에서 먼저 해 보기]
+Node.js 20 이상을 설치하고, 이 폴더에서 npm install, npm start 를 차례로 실행한 뒤 http://localhost:3000 을 엽니다.

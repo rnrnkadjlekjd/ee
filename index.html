@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>강철의 대륙 1950</title>
+<meta name="claude:search" content="1950년 세계를 무대로 한 한국어 실시간 온라인 전략 게임. 최대 50명이 같은 방에서 자기 나라를 세우고 국기를 만들어 영토를 넓힙니다. 군대는 병력에 따라 커지는 원으로 지도를 움직이고, 도시·공장·항구·요새·비행장을 짓고 동맹, 원군, 무역을 합니다. 혼자서 봇과 연습할 수도 있습니다. 영토 확장 io 게임, 세계 정복 시뮬레이션과 비슷합니다.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
+<body>
+<canvas id="map" aria-label="1950년 세계 지도"></canvas><div id="vig"></div>
+<div id="title"><div id="tl"><h1>강철의 대륙</h1><p id="yr">1950 온라인</p><p id="sub">나라를 세우고, 실시간으로 군대를 보내고, 세계를 차지하세요. 한 방에 최대 50명이 싸웁니다.</p><div id="tb"><button id="bQuick" class="pri" disabled>온라인 대전</button><button id="bSolo" disabled>혼자 하기</button><button id="bCont" hidden>이어하기</button><button id="bHow">게임 방법</button></div><p id="load">세계 지도를 펼치는 중…</p><div id="lob" hidden></div></div></div>
+<div id="found" hidden></div>
+<div id="hud" hidden>
+<div id="top"><button id="nat" data-p="nation"></button><div id="res"></div><button id="clock" data-p="rank"></button></div>
+<nav id="side"></nav><div id="board"></div><div id="feed"></div><div id="ask"></div>
+<aside id="panel" hidden></aside><section id="dock" hidden></section>
+<div id="pct" role="group" aria-label="보낼 병력 비율"></div>
+<div id="zoom"><button id="zi" aria-label="확대">+</button><button id="zo" aria-label="축소">−</button><button id="zh" aria-label="수도로">⌂</button></div>
+</div>
+<div id="modal" hidden></div><div id="toast" role="status"></div><div id="busy" hidden><i></i><span></span></div>
+<script src="link.js"></script><script src="sim.js"></script><script src="art.js"></script><script src="audio.js"></script><script src="net.js"></script><script src="view.js"></script><script src="ui.js"></script>
+</body></html>
