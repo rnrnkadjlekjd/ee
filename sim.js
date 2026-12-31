@@ -3,7 +3,7 @@
 const TPS=5,NPC=1000,SEA=5000,MAXN=50;
 const BT=[
 {k:'city',n:'도시',c:260,m:5,d:'인구 상한 +45. 세금과 징집, 군대 보유 한도가 함께 늘어납니다.',s:'인구 +45'},
-{k:'fac',n:'공장',c:240,m:3,d:'매초 자금 +1.6. 다른 공장이 옆 지역에 있으면 +0.3 더 법니다.',s:'자금 +1.6/초'},
+{k:'fac',n:'공장',c:240,m:3,d:'매초 자금 +1.6. 사막과 구릉에서는 더 법니다. 다른 공장이 옆 지역에 있으면 +0.3 더 법니다.',s:'자금 +1.6/초'},
 {k:'port',n:'항구',c:220,m:3,d:'군대가 배를 탈 수 있습니다. 전쟁 중이 아닌 다른 나라 항구가 많을수록 무역 수입이 커집니다.',s:'출항·무역'},
 {k:'fort',n:'요새',c:160,m:3,d:'이 지역 방어력 +35%.',s:'방어 +35%'},
 {k:'base',n:'군사기지',c:260,m:3,d:'군대 보유 한도 +500, 이 지역 징집 속도 +50%.',s:'군 한도 +500'},
@@ -16,7 +16,10 @@ const TXC=l=>300+l*l*220+l*180;
 const DOC=[{n:'군사국가',d:'공격력 +10%'},{n:'요새국가',d:'방어력 +15%'},{n:'산업국가',d:'자금 수입 +15%'},{n:'무역국가',d:'항구·무역 협정 수입 +50%'},{n:'인구대국',d:'인구 상한 +15%'}];
 const TER={p:['평지',1,1],f:['숲',1.15,.85],h:['구릉',1.15,.85],m:['산악',1.35,.65],d:['사막',1,.9],j:['밀림',1.25,.75],t:['툰드라',1.1,.8],u:['대도시',1.2,1]};
 const TPOP={p:1.1,f:1,h:.95,m:.8,d:.6,j:.85,t:.55,u:1.35};
-const PEACE=75*TPS,NUKE_T=8*60*TPS,DOM_T=16*60*TPS;
+// 게임 속도(sp)를 늦춰도 보호·경기 시간은 실제 시계 기준으로 유지합니다
+const sp=()=>S.o.sp||1,peaceT=()=>Math.round(75*TPS*sp()),nukeT=()=>Math.round(8*60*TPS*sp()),domT=()=>Math.round(16*60*TPS*sp()),sec=t=>Math.max(0,Math.ceil(t/TPS/sp()));
+// 지형 특성: [설명, 요새 배율, 공장 배율, 공격군 추가 손실, 폭격 배율, 도시 인구 추가]
+const TFX={p:['농지: 도시 하나마다 인구 +10 더',1,1,1,1,10],f:['은폐: 폭격 피해 절반',1,1,1,.5,0],h:['광산: 공장 수입 +30%',1,1.3,1,1,0],m:['천연 요새: 요새 효과 +50%',1.5,1,1.1,.8,0],d:['유전: 공장 수입 +50%, 공격군 손실 +10%',1,1.5,1.1,1.1,0],j:['풍토병: 공격군 손실 +25%',1,1,1.25,.7,0],t:['혹한: 공격군 손실 +25%',1,1,1.25,1,0],u:['상업: 세금 +20%',1,1.1,1.1,1,0]};
 const BIG={USA:1.7,SOV:1.7,UK:1.25,CHN:1.25,FRA:1.15};
 let M,P=[],LN={},SC=[],S=null,EV=[];
 const r8=x=>Math.round(x*8)/8,cl=(v,a,b)=>v<a?a:v>b?b:v,hyp=(a,b)=>Math.sqrt(a*a+b*b);
@@ -29,12 +32,12 @@ const rnd=()=>{S.rs=(Math.imul(S.rs,1664525)+1013904223)>>>0;return S.rs/4294967
 const ownN=i=>S.ow[i]<NPC?S.ns[S.ow[i]]:null;
 const lv=(i,k)=>S.b[i]?S.b[i][BI[k]]:0;
 const allied=(a,b)=>a===b||(a<NPC&&b<NPC&&S.ns[a].al.includes(b));
-const inPeace=o=>o<NPC&&S.t<S.ns[o].born+PEACE;
-function newGame(o){const s=(o.seed>>>0)||1;S={v:1,rs:s,nt:0,o:{dur:o.dur,fill:o.fill,lv:o.lv??1},t:0,dur:o.dur*60*TPS,ow:[],tr:[],pp:[],b:{},g0:[],rad:{},ns:[],ar:[],id:1,cs:[],sq:{},over:0,fill:o.fill,lv:o.lv??1};
+const inPeace=o=>o<NPC&&S.t<S.ns[o].born+peaceT();
+function newGame(o){const s=(o.seed>>>0)||1;S={v:1,rs:s,nt:0,o:{dur:o.dur,fill:o.fill,lv:o.lv??1,sp:o.sp||1,solo:o.solo?1:0},t:0,dur:Math.round(o.dur*60*TPS*(o.sp||1)),pz:0,ow:[],tr:[],pp:[],b:{},g0:[],rad:{},ns:[],ar:[],id:1,cs:[],sq:{},over:0,fill:o.fill,lv:o.lv??1};
  P.forEach(p=>{const m=BIG[M.ct[p.k]]||1;S.ow.push(NPC+p.k);const g=Math.round((70+p.d*48)*m*(.85+rnd()*.3));S.g0.push(g);S.tr.push(g);S.pp.push(p.base);
   const b=[0,0,0,0,0,0,0,0];if(p.t=='u'){b[0]=2;b[1]=1;b[3]=1}else if(p.d>=8){b[0]=1;if(rnd()<.4)b[1]=1}if(p.co&&(p.t=='u'||p.d>=8&&rnd()<.5))b[2]=1;if(b.some(x=>x)){S.b[p.i]=b;S.pp[p.i]=r8(popCap(p.i))}});
  for(let i=0;i<o.fill;i++)addBot();return S}
-const popCap=i=>{const n=ownN(i);return P[i].base*(n&&n.d==4?1.15:1)+lv(i,'city')*45};
+const popCap=i=>{const n=ownN(i);return P[i].base*(n&&n.d==4?1.15:1)+lv(i,'city')*(45+TFX[P[i].t][5])};
 const BN='붉은 산맥 연방|푸른 물결 공화국|강철 동맹국|새벽 왕국|북극성 연합|황금 평원국|은빛 해안 공화국|검은 숲 대공국|태양 제국|폭풍 군도|호랑이 연방|독수리 공화국|사막 매 왕국|서리 연합|바람골 공화국|참나무 왕국|용암 연방|별무리 공화국|두루미 왕국|화강암 연합|파도 연방|초원 칸국|흑요석 공화국|안개 군도|백마 왕국|청동 연방|산호 공화국|철새 연합|회색 늑대국|붉은 달 왕국|소금 호수 공화국|해돋이 연방|큰곰 연합|비취 왕국|천둥 공화국|들소 연방|상아 해안국|눈꽃 왕국|등대 공화국|남십자 연방|올리브 공화국|모래시계 왕국|수정 연합|갈매기 공화국|장미 왕국|쇠뿔 연방|단풍 공화국|호박 왕국|번개 연합|고래 군도'.split('|');
 const COL=['#d64545','#3f7fd0','#3fa35c','#e0a030','#8a5cc8','#2fa8a8','#d86a2c','#c84f8c','#7a9a2e','#5566c8','#b0503a','#38a07a','#c9b030','#a24fb8','#4a90a8','#d07878','#6a8f4a','#9a7340','#e07fa8','#5f7f9f','#b8862c','#4fb04f','#8f4a5c','#6fa8d8','#c86038'];
 function free(i){return S.ow[i]>=NPC&&!S.ar.some(a=>a.s&&a.to==i)}
@@ -50,7 +53,7 @@ function dissolve(id){const n=S.ns[id];n.dead=S.t||1;P.forEach(p=>{if(S.ow[p.i]=
 const pow=id=>{const n=S.ns[id];return Math.round(n.pop+n.pv*20)};
 // ── 경제: 1초마다
 function econ(calc){const T=S.ns.map(()=>({c:1000,p:0,v:0,t:0,g:2,f:0,w:0,rc:0}));const ports=new Set();
- for(let i=0;i<P.length;i++){const o=S.ow[i],b=S.b[i];if(b&&b[2])ports.add(o<NPC?o:NPC+P[i].k);if(o>=NPC)continue;const t=T[o],n=S.ns[o];t.v++;t.p+=S.pp[i];t.t+=S.tr[i];t.c+=S.pp[i]*7+(b?b[4]*500:0);let g=S.pp[i]*.011;if(b&&b[1]){g+=b[1]*1.6;if(P[i].adj.some(j=>S.ow[j]===o&&S.b[j]&&S.b[j][1]))g+=b[1]*.3}if(b)t.w+=b[2];t.g+=g}
+ for(let i=0;i<P.length;i++){const o=S.ow[i],b=S.b[i];if(b&&b[2])ports.add(o<NPC?o:NPC+P[i].k);if(o>=NPC)continue;const t=T[o],n=S.ns[o];t.v++;t.p+=S.pp[i];t.t+=S.tr[i];t.c+=S.pp[i]*7+(b?b[4]*500:0);const F=TFX[P[i].t][2];let g=S.pp[i]*(P[i].t=='u'?.0132:.011);if(b&&b[1]){g+=b[1]*1.6*F;if(P[i].adj.some(j=>S.ow[j]===o&&S.b[j]&&S.b[j][1]))g+=b[1]*.3}if(b)t.w+=b[2];t.g+=g}
  S.ar.forEach(a=>{T[a.o].t+=a.n});
  S.ns.forEach((n,x)=>{const t=T[x];if(n.dead)return;let pt=0;ports.forEach(q=>{if(q!==x&&!(q<NPC&&S.t<(n.foe[q]||0)))pt++});n.pt=Math.min(pt,20);const tr=(t.w?t.w*(.5+n.pt*.07):0)*(n.d==3?1.5:1);t.tr=tr;t.g+=tr});
  S.ns.forEach((n,x)=>{const t=T[x];if(n.dead)return;let g=t.g,pg=0;n.pa.forEach(q=>{pg+=Math.min(T[q]?T[q].g:0,t.g)*.05*(n.d==3?1.5:1)});g=(g+pg)*(1+.08*n.tx[3])*(n.d==2?1.15:1);n.inc=r8(g);n.pg=r8(pg);n.tri=r8(t.tr);n.cap_=Math.round(t.c);n.tot=Math.round(t.t);n.pop=Math.round(t.p);n.pv=t.v;if(t.v>n.pk)n.pk=t.v});
@@ -70,7 +73,7 @@ const legLen=(a,b)=>a>=SEA&&b>=SEA?P[a-SEA].sea.find(s=>s.to==b-SEA).l:a>=SEA||b
 function send(o,from,to,pct){if(S.ow[from]!==o||from==to)return null;const n=Math.floor(S.tr[from]*pct/100);if(n<5||S.ar.length>1500)return null;const r=route(o,from,to);if(!r)return null;S.tr[from]=r8(S.tr[from]-n);const a={i:S.id++,o,n,r,k:0,p:0,s:0,to};S.ar.push(a);return a}
 // ── 전투력
 const atkM=(o,sea)=>{const n=S.ns[o];return(1+.07*n.tx[0])*(n.d==0?1.1:1)*(sea?.78:1)};
-function defM(i){const n=ownN(i);return TER[P[i].t][1]*(1+.35*lv(i,'fort'))*(n?(1+.07*n.tx[1])*(n.d==1?1.15:1)*(n.cap==i?1.2:1)*(S.t<n.tm?.8:1):1)}
+function defM(i){const n=ownN(i);return TER[P[i].t][1]*(1+.35*TFX[P[i].t][1]*lv(i,'fort'))*(n?(1+.07*n.tx[1])*(n.d==1?1.15:1)*(n.cap==i?1.2:1)*(S.t<n.tm?.8:1):1)}
 function hostileMark(a,b){if(a<NPC&&b<NPC){S.ns[a].foe[b]=S.ns[b].foe[a]=S.t+60*TPS}}
 function capture(i,a){const old=S.ow[i],o=a.o,n=S.ns[o];S.ow[i]=o;S.tr[i]=r8(Math.max(1,a.n));S.pp[i]=r8(S.pp[i]*.9);n.k++;let loot=15+S.pp[i]*.35;const b=S.b[i];if(b){for(let k=0;k<8;k++)if(b[k]&&rnd()<.25)b[k]--}S.cs=S.cs.filter(c=>c[0]!=i);
  EV.push({k:'cap',i,o,old});if(old<NPC){const v=S.ns[old];hostileMark(o,old);if(v.rally==i)v.rally=-1;
@@ -91,7 +94,7 @@ function armies(){const A=S.ar,EDG={};
  // 공성전
  const G={};for(const a of A)if(a.s&&a.n>0)(G[a.r[a.k]]=G[a.r[a.k]]||[]).push(a);
  for(const q of Object.keys(G).map(Number).sort((a,b)=>a-b)){let l=G[q];const o=S.ow[q];l=l.filter(a=>{if(allied(a.o,o)){S.tr[q]=r8(S.tr[q]+a.n);a.n=0;return false}return true});if(!l.length)continue;const dm=defM(q),K=.013;let sum=0,ef=0;l.forEach(a=>{sum+=a.n;ef+=a.n*atkM(a.o,a.sea)});const df=S.tr[q]*dm;
-  l.forEach(a=>{a.n=r8(a.n-(K*df/atkM(a.o,a.sea)+1.5)*a.n/sum)});S.tr[q]=r8(S.tr[q]-K*ef/dm-3);
+  l.forEach(a=>{a.n=r8(a.n-TFX[P[q].t][3]*(K*df/atkM(a.o,a.sea)+1.5)*a.n/sum)});S.tr[q]=r8(S.tr[q]-K*ef/dm-3);
   if(S.tr[q]<=0){S.tr[q]=0;const w=l.filter(a=>a.n>0).sort((a,b)=>b.n-a.n||a.i-b.i);if(w.length){capture(q,w[0]);w[0].n=0;w.slice(1).forEach(a=>{if(allied(a.o,w[0].o)){S.tr[q]=r8(S.tr[q]+a.n);a.n=0}})}}}
  S.ar=S.ar.filter(a=>a.n>=1&&!S.ns[a.o].dead)}
 // ── 건설
@@ -102,8 +105,8 @@ function canBuild(o,i,k){if(S.ow[i]!==o)return'우리 땅이 아닙니다';if(S.
 const aaAt=i=>{const o=S.ow[i];return lv(i,'aa')||P[i].adj.some(j=>S.ow[j]===o&&lv(j,'aa'))};
 const AIRR=260,NUKR=1500;const wd=(a,b)=>{const d=Math.abs(P[a].x-P[b].x);return hyp(Math.min(d,M.W-d),P[a].y-P[b].y)};
 function strikeFrom(o,i,k,R){let b=-1,bd=1e9;for(const j in S.b)if(S.ow[j]===o&&S.b[j][k]){const d=wd(+j,i);if(d<=R&&d<bd){bd=d;b=+j}}return b}
-function canStrike(o,i){const n=S.ns[o];if(allied(o,S.ow[i])&&!S.ar.some(a=>a.s&&a.to==i&&!allied(a.o,o)))return'적이 없습니다';if(inPeace(o)&&S.ow[i]<NPC||inPeace(S.ow[i]))return'건국 보호 중입니다';if(strikeFrom(o,i,5,AIRR)<0)return'가까운 비행장이 없습니다';if(S.t<n.air)return`재출격까지 ${Math.ceil((n.air-S.t)/TPS)}초`;if(n.g<60)return'자금 부족';return''}
-function canNuke(o,i){const n=S.ns[o];if(S.t<NUKE_T)return'8분 뒤부터 가능합니다';if(allied(o,S.ow[i]))return'적이 아닙니다';if(inPeace(S.ow[i]))return'건국 보호 중입니다';if(strikeFrom(o,i,7,NUKR)<0)return'사거리 안에 미사일 기지가 없습니다';if(S.t<n.nk)return`재발사까지 ${Math.ceil((n.nk-S.t)/TPS)}초`;if(n.g<900)return'자금 부족 (900)';return''}
+function canStrike(o,i){const n=S.ns[o];if(allied(o,S.ow[i])&&!S.ar.some(a=>a.s&&a.to==i&&!allied(a.o,o)))return'적이 없습니다';if(inPeace(o)&&S.ow[i]<NPC||inPeace(S.ow[i]))return'건국 보호 중입니다';if(strikeFrom(o,i,5,AIRR)<0)return'가까운 비행장이 없습니다';if(S.t<n.air)return`재출격까지 ${sec(n.air-S.t)}초`;if(n.g<60)return'자금 부족';return''}
+function canNuke(o,i){const n=S.ns[o];if(S.t<nukeT())return'8분 뒤부터 가능합니다';if(allied(o,S.ow[i]))return'적이 아닙니다';if(inPeace(S.ow[i]))return'건국 보호 중입니다';if(strikeFrom(o,i,7,NUKR)<0)return'사거리 안에 미사일 기지가 없습니다';if(S.t<n.nk)return`재발사까지 ${sec(n.nk-S.t)}초`;if(n.g<900)return'자금 부족 (900)';return''}
 // ── 명령: 참가자가 보낸 것은 모두 검사한 뒤 적용
 const I=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
 const live=v=>I(v,0,S.ns.length-1)&&!S.ns[v].dead;
@@ -112,11 +115,15 @@ function apply(key,c){if(!Array.isArray(c))return;const n=nation(key);
  if(c[0]=='R'){if(S.over&&S.t-S.over>10*TPS&&Number.isInteger(c[1])){const nt=S.nt,sq=S.sq;newGame({seed:c[1],...S.o});S.nt=nt;S.sq=sq;EV=[{k:'new'}]}return}
  if(c[0]=='j'){if(n||S.over||S.t>S.dur*.6)return;if(S.ns.filter(m=>!m.dead&&!m.bot).length>=MAXN)return;let[,nm,col,f,d,at]=c;nm=String(nm??'').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e<>]/g,'').trim().slice(0,12)||'이름 없는 나라';if(!I(col,0,COL.length-1))col=0;f=Array.isArray(f)?[0,1,2,3,4].map(i=>I(f[i],0,[5,7,7,7,7][i])?f[i]:0):[0,0,1,2,0];if(!I(d,0,4))d=0;const id=addNation(nm,col,f,d,key,0,I(at,0,P.length-1)?at:null);return id}
  if(!n)return;exec(n.id,c)}
+// 일시정지: 혼자일 때는 원하는 만큼, 온라인에서는 한 사람당 2번, 한 번에 12초.
+// 멈춘 동안에도 건설과 출병 명령은 받습니다
+function pause(o){const n=S.ns[o];if(S.o.solo){S.pz=S.pz?0:-1;S.po=o;return}if(S.pz){if(S.po===o)S.pz=0;return}if(canPause(o))return;n.pu=(n.pu||0)+1;S.pl=S.nt;S.po=o;S.pz=Math.round(12*TPS*sp());EV.push({k:'pause',o})}
+function canPause(o){const n=S.ns[o];if(S.o.solo||S.pz&&S.po===o)return'';if(S.pz)return'이미 멈춰 있습니다';if((n.pu||0)>=2)return'일시정지를 모두 썼습니다 (한 경기 2번)';if(S.pl&&S.nt-S.pl<60*TPS*sp())return`${sec(60*TPS*sp()-(S.nt-S.pl))}초 뒤에 다시 멈출 수 있습니다`;return''}
 function exec(o,c){const n=S.ns[o],[k,a,b,d]=c;if(S.over)return;
  if(k=='m'){if(!I(a,0,P.length-1)||!I(b,1,100)||!Array.isArray(d))return;const t=S.ow[a];if(!allied(o,t)&&(inPeace(t)||inPeace(o)&&t<NPC))return;d.slice(0,40).forEach(s=>{if(I(s,0,P.length-1))send(o,s,a,b)})}
  else if(k=='b'){if(I(a,0,P.length-1)&&I(b,0,7)&&!canBuild(o,a,b)){n.g=r8(n.g-bCost(o,a,b));S.cs.push([a,b,S.t+(b==7?20:7)*TPS])}}
  else if(k=='t'){if(I(a,0,4)&&n.tx[a]<5&&n.g>=TXC(n.tx[a])){n.g=r8(n.g-TXC(n.tx[a]));n.tx[a]++;EV.push({k:'tech',o,a})}}
- else if(k=='a'){if(!live(a)||a==o||n.al.includes(a))return;const m=S.ns[a];if(n.ra.includes(a)){if(n.al.length>=3||m.al.length>=3){n.ra=n.ra.filter(x=>x!=a);return}n.ra=n.ra.filter(x=>x!=a);m.ra=m.ra.filter(x=>x!=o);n.al.push(a);m.al.push(o);delete n.foe[a];delete m.foe[o];EV.push({k:'ally',o,a})}else if(!m.ra.includes(o)&&m.ra.length<12){m.ra.push(o);EV.push({k:'ask',o,a})}}
+ else if(k=='a'){if(!live(a)||a==o||n.al.includes(a))return;const m=S.ns[a];if(n.ra.includes(a)){if(n.al.length>=3||m.al.length>=3){n.ra=n.ra.filter(x=>x!=a);return}n.ra=n.ra.filter(x=>x!=a);m.ra=m.ra.filter(x=>x!=o);n.al.push(a);m.al.push(o);delete n.foe[a];delete m.foe[o];S.ar.forEach(z=>{if(z.n>0&&(z.o==o&&S.ow[z.to]===a||z.o==a&&S.ow[z.to]===o))home(z)});EV.push({k:'ally',o,a})}else if(!m.ra.includes(o)&&m.ra.length<12){m.ra.push(o);EV.push({k:'ask',o,a})}}
  else if(k=='A'){if(!live(a))return;const m=S.ns[a];if(n.al.includes(a)){n.al=n.al.filter(x=>x!=a);m.al=m.al.filter(x=>x!=o);n.tm=S.t+45*TPS;EV.push({k:'betray',o,a});S.ar.forEach(z=>{if((z.o==o||z.o==a)&&!z.s&&(S.ow[z.to]===(z.o==o?a:o)))home(z)})}else n.ra=n.ra.filter(x=>x!=a)}
  else if(k=='p'){if(!live(a)||a==o||n.pa.includes(a))return;const m=S.ns[a];if(n.rp.includes(a)){n.rp=n.rp.filter(x=>x!=a);m.rp=m.rp.filter(x=>x!=o);if(n.pa.length>=6||m.pa.length>=6)return;n.pa.push(a);m.pa.push(o);EV.push({k:'pact',o,a})}else if(!m.rp.includes(o)&&m.rp.length<12){m.rp.push(o);EV.push({k:'askp',o,a})}}
  else if(k=='P'){if(!live(a))return;const m=S.ns[a];n.pa=n.pa.filter(x=>x!=a);m.pa=m.pa.filter(x=>x!=o);n.rp=n.rp.filter(x=>x!=a)}
@@ -124,13 +131,15 @@ function exec(o,c){const n=S.ns[o],[k,a,b,d]=c;if(S.over)return;
  else if(k=='r'){n.rally=I(a,0,P.length-1)&&S.ow[a]===o?a:-1}
  else if(k=='v'){const z=S.ar.find(z=>z.i===a&&z.o==o);if(z)home(z)}
  else if(k=='e'){if(live(a)&&I(b,0,7))EV.push({k:'emo',o,a,b})}
- else if(k=='s'){if(!I(a,0,P.length-1)||canStrike(o,a))return;const f=strikeFrom(o,a,5,AIRR);n.g=r8(n.g-60);n.air=S.t+15*TPS;const q=aaAt(a)&&!allied(o,S.ow[a])?.072:.18;let x=0;if(allied(o,S.ow[a]))S.ar.forEach(z=>{if(z.s&&z.to==a&&!allied(z.o,o)){x+=z.n*q;z.n=r8(z.n*(1-q));hostileMark(o,z.o)}});else{x=S.tr[a]*q;S.tr[a]=r8(S.tr[a]*(1-q));hostileMark(o,S.ow[a]);if(q>.1&&lv(a,'fort')&&rnd()<.25)S.b[a][3]--}EV.push({k:'air',o,f,i:a,n:Math.round(x)})}
+ else if(k=='s'){if(!I(a,0,P.length-1)||canStrike(o,a))return;const f=strikeFrom(o,a,5,AIRR);n.g=r8(n.g-60);n.air=S.t+15*TPS;const q=aaAt(a)&&!allied(o,S.ow[a])?.072:.18*TFX[P[a].t][4];let x=0;if(allied(o,S.ow[a]))S.ar.forEach(z=>{if(z.s&&z.to==a&&!allied(z.o,o)){x+=z.n*q;z.n=r8(z.n*(1-q));hostileMark(o,z.o)}});else{x=S.tr[a]*q;S.tr[a]=r8(S.tr[a]*(1-q));hostileMark(o,S.ow[a]);if(q>.1&&lv(a,'fort')&&rnd()<.25)S.b[a][3]--}EV.push({k:'air',o,f,i:a,n:Math.round(x)})}
  else if(k=='n'){if(!I(a,0,P.length-1)||canNuke(o,a))return;const f=strikeFrom(o,a,7,NUKR),hit=!(aaAt(a)&&rnd()<.5);n.g=r8(n.g-900);n.nk=S.t+90*TPS;hostileMark(o,S.ow[a]);if(hit){S.tr[a]=r8(S.tr[a]*.25);S.pp[a]=r8(S.pp[a]*.5);if(S.b[a])S.b[a]=S.b[a].map(x=>x?x-1:0);S.rad[a]=S.t+60*TPS;S.ar.forEach(z=>{if(z.s&&z.to==a)z.n=r8(z.n*.3)})}EV.push({k:'nuke',o,f,i:a,hit})}
+ else if(k=='z')pause(o);
  else if(k=='q'){dissolve(o);EV.push({k:'dead',o,by:-1})}}
 // ── 봇
 function bot(n){const o=n.id,own=[],bd=[];for(let i=0;i<P.length;i++)if(S.ow[i]===o){own.push(i);if(P[i].adj.some(j=>!allied(o,S.ow[j])))bd.push(i)}if(!own.length)return;
  // 외교
- while(n.ra.length){const q=n.ra[0];if(n.al.length<2&&live(q)&&S.t>(n.foe[q]||0)&&rnd()<.6)exec(o,['a',q]);n.ra=n.ra.filter(x=>x!=q)}while(n.rp.length){const q=n.rp[0];if(live(q)&&S.t>(n.foe[q]||0))exec(o,['p',q]);n.rp=n.rp.filter(x=>x!=q)}
+ // 사람이 보낸 제안은 싸우던 사이라도 받아들임. 동맹 자리가 찼을 때만 이유를 알리고 거절
+ while(n.ra.length){const q=n.ra[0];if(live(q)&&(!S.ns[q].bot||S.t>(n.foe[q]||0)&&n.al.length<2&&rnd()<.6)){if(n.al.length>=3||S.ns[q].al.length>=3)EV.push({k:'no',o,a:q,w:n.al.length>=3?0:1});else exec(o,['a',q])}n.ra=n.ra.filter(x=>x!=q)}while(n.rp.length){const q=n.rp[0];if(live(q)&&(!S.ns[q].bot||S.t>(n.foe[q]||0))){if(n.pa.length>=6||S.ns[q].pa.length>=6)EV.push({k:'no',o,a:q,w:2});else exec(o,['p',q])}n.rp=n.rp.filter(x=>x!=q)}
  if(rnd()<.02&&n.pa.length<3){const q=ri(S.ns.length);if(live(q)&&q!=o&&S.t>(n.foe[q]||0)&&S.ns[q].bot)exec(o,['p',q])}
  // 건설과 연구
  for(let g=0;g<2&&n.g>300;g++){const r=rnd();if(r<.12){const t=ri(5);if(n.tx[t]<4&&n.g>TXC(n.tx[t]))exec(o,['t',t]);continue}let k=r<.42?0:r<.66?1:r<.76?4:r<.86?3:r<.94?2:r<.97?6:5,i=k==3||k==6?(bd.length?bd[ri(bd.length)]:own[0]):own[ri(own.length)];if(!canBuild(o,i,k))exec(o,['b',i,k])}
@@ -146,16 +155,16 @@ function bot(n){const o=n.id,own=[],bd=[];for(let i=0;i<P.length;i++)if(S.ow[i]=
  if(best){let need=best[2]*1.5/atkM(o);best[1].sort((a,b)=>S.tr[b]-S.tr[a]||a-b).forEach(i=>{if(need>0){const pc=cl(Math.ceil(need/S.tr[i]*100),20,75);need-=S.tr[i]*pc/100;send(o,i,best[0],pc)}});return}
  // 막히면 바다로
  if(rnd()<.25&&(n.tot>n.cap_*.55)){const pt=own.filter(i=>lv(i,'port')&&S.tr[i]>300);if(!pt.length){const c=own.filter(i=>P[i].co&&!canBuild(o,i,2));if(c.length)exec(o,['b',c[ri(c.length)],2]);else if(own.some(i=>lv(i,'port')))n.rally=own.find(i=>lv(i,'port'));return}const f=pt[ri(pt.length)];let c=null,cs=0;P[f].sea.forEach(s=>{P[s.to].sea.concat([{to:s.to}]).forEach(z=>{const j=z.to,w=S.ow[j];if(allied(o,w)||inPeace(w)||inPeace(o)&&w<NPC)return;const nd=S.tr[j]*defM(j)/.78;if(S.tr[f]*.85*atkM(o)>nd*1.4){const v=(P[j].d+4)/(nd+150);if(v>cs){cs=v;c=j}}})});if(c!=null)send(o,f,c,85)}
- if(n.nk<S.t&&S.t>NUKE_T&&n.g>1600&&own.some(i=>lv(i,'silo'))){const e=Object.keys(n.foe).map(Number).filter(q=>live(q)&&n.foe[q]>S.t);if(e.length){const v=P.filter(p=>S.ow[p.i]===e[0]).sort((a,b)=>S.tr[b.i]-S.tr[a.i]||a.i-b.i)[0];if(v)exec(o,['n',v.i])}}
+ if(n.nk<S.t&&S.t>nukeT()&&n.g>1600&&own.some(i=>lv(i,'silo'))){const e=Object.keys(n.foe).map(Number).filter(q=>live(q)&&n.foe[q]>S.t);if(e.length){const v=P.filter(p=>S.ow[p.i]===e[0]).sort((a,b)=>S.tr[b.i]-S.tr[a.i]||a.i-b.i)[0];if(v)exec(o,['n',v.i])}}
  if(lv(own[0],'air')||rnd()<.3){for(const q in T){if(!canStrike(o,+q)&&S.ow[q]<NPC){exec(o,['s',+q]);break}}}}
 // ── 한 틱 (0.2초). cmds = [[참가자키, 번호, 명령], ...]
-function step(cmds){S.nt++;S.t++;if(cmds)for(const c of cmds){if(!Array.isArray(c))continue;const[k,q,m]=c;if(typeof k!='string'||!Number.isInteger(q)||q<=(S.sq[k]||0))continue;S.sq[k]=q;try{apply(k,m)}catch(e){}}
- if(S.over)return;armies();
+function step(cmds){S.nt++;if(cmds)for(const c of cmds){if(!Array.isArray(c))continue;const[k,q,m]=c;if(typeof k!='string'||!Number.isInteger(q)||q<=(S.sq[k]||0))continue;S.sq[k]=q;try{apply(k,m)}catch(e){}}
+ if(S.pz&&!S.over){if(S.pz>0)S.pz--;return}S.t++;if(S.over)return;armies();
  if(S.cs.length)S.cs=S.cs.filter(c=>{if(S.t<c[2])return true;const b=S.b[c[0]]||(S.b[c[0]]=[0,0,0,0,0,0,0,0]);b[c[1]]=Math.min(BT[c[1]].m,b[c[1]]+1);EV.push({k:'built',i:c[0],b:c[1],o:S.ow[c[0]]});return false});
  if(S.t%TPS==0)econ();
  for(const n of S.ns)if(n.bot&&!n.dead&&(S.t+n.id*7)%15==0)bot(n);
  if(S.t%TPS==0)endCheck()}
 function blocs(){const seen=new Set(),l=[];S.ns.forEach(n=>{if(n.dead||seen.has(n.id))return;const m=[n.id,...n.al];m.forEach(x=>seen.add(x));l.push(m)});return l}
 const board=()=>S.ns.filter(n=>!n.dead).sort((a,b)=>pow(b.id)-pow(a.id)||a.id-b.id);
-function endCheck(){if(S.t>=DOM_T){const b=board()[0];if(b&&b.pv+b.al.reduce((s,x)=>s+S.ns[x].pv,0)>=P.length*.6){S.over=S.t;S.win=b.id;S.why='dom'}}if(!S.over&&S.t>=S.dur){S.over=S.t;const b=board()[0];S.win=b?b.id:-1;S.why='time'}if(S.over)EV.push({k:'over'})}
+function endCheck(){if(S.t>=domT()){const b=board()[0];if(b&&b.pv+b.al.reduce((s,x)=>s+S.ns[x].pv,0)>=P.length*.6){S.over=S.t;S.win=b.id;S.why='dom'}}if(!S.over&&S.t>=S.dur){S.over=S.t;const b=board()[0];S.win=b?b.id:-1;S.why='time'}if(S.over)EV.push({k:'over'})}
 function hash(){let h=7;const f=v=>{h=(Math.imul(h,31)+(Math.round(v*8)|0))|0};for(let i=0;i<P.length;i++){f(S.ow[i]);f(S.tr[i])}S.ns.forEach(n=>f(n.g));S.ar.forEach(a=>{f(a.n);f(a.i)});f(S.rs%1e6);return h>>>0}
