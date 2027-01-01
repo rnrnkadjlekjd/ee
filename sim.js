@@ -21,6 +21,11 @@ const sp=()=>S.o.sp||1,peaceT=()=>Math.round(75*TPS*sp()),nukeT=()=>Math.round(8
 // 지형 특성: [설명, 요새 배율, 공장 배율, 공격군 추가 손실, 폭격 배율, 도시 인구 추가]
 const TFX={p:['농지: 도시 하나마다 인구 +10 더',1,1,1,1,10],f:['은폐: 폭격 피해 절반',1,1,1,.5,0],h:['광산: 공장 수입 +30%',1,1.3,1,1,0],m:['천연 요새: 요새 효과 +50%',1.5,1,1.1,.8,0],d:['유전: 공장 수입 +50%, 공격군 손실 +10%',1,1.5,1.1,1.1,0],j:['풍토병: 공격군 손실 +25%',1,1,1.25,.7,0],t:['혹한: 공격군 손실 +25%',1,1,1.25,1,0],u:['상업: 세금 +20%',1,1.1,1.1,1,0]};
 const BIG={USA:1.7,SOV:1.7,UK:1.25,CHN:1.25,FRA:1.15};
+// 봇 난이도: inc 수입, rec 징집, cap 군대 한도, th 행동 간격(3초 단위), lim 공격에 필요한 우세, gr 먼저 건드리지 않은 참가자를 치기 시작하는 시각(초),
+// hw 참가자를 고를 가중, mx 참가자 한 명을 동시에 칠 수 있는 봇 부대 수, atk 참가자를 상대할 때의 공격력
+const DIF=[{inc:.4,rec:.4,cap:.4,th:4,lim:2,gr:600,hw:.12,mx:1,atk:.6},{inc:.7,rec:.7,cap:.7,th:2,lim:1.5,gr:240,hw:.35,mx:2,atk:.85},{inc:1.1,rec:1,cap:1,th:1,lim:1.25,gr:75,hw:.5,mx:99,atk:1}],dif=()=>DIF[S.lv]||DIF[1];
+// 봇 o가 참가자 w를 지금 공격해도 되는지. 먼저 공격받은 봇은 바로 반격할 수 있음
+const mayHit=(o,w)=>w>=NPC||S.ns[w].bot||S.t>=(S.ns[o].tru?.[w]||0)&&(S.t<(S.ns[w].hit?.[o]||0)||S.t>=S.ns[w].born+dif().gr*TPS*sp());
 let M,P=[],LN={},SC=[],S=null,EV=[];
 const r8=x=>Math.round(x*8)/8,cl=(v,a,b)=>v<a?a:v>b?b:v,hyp=(a,b)=>Math.sqrt(a*a+b*b);
 function loadMap(m){M=m;P=m.prov.map((p,i)=>({i,n:p[0],k:p[1],x:p[2],y:p[3],d:p[4],t:p[5],co:p[6],a:p[7],adj:m.adj[i],len:[],sea:[]}));
@@ -56,23 +61,23 @@ function econ(calc){const T=S.ns.map(()=>({c:1000,p:0,v:0,t:0,g:2,f:0,w:0,rc:0})
  for(let i=0;i<P.length;i++){const o=S.ow[i],b=S.b[i];if(b&&b[2])ports.add(o<NPC?o:NPC+P[i].k);if(o>=NPC)continue;const t=T[o],n=S.ns[o];t.v++;t.p+=S.pp[i];t.t+=S.tr[i];t.c+=S.pp[i]*7+(b?b[4]*500:0);const F=TFX[P[i].t][2];let g=S.pp[i]*(P[i].t=='u'?.0132:.011);if(b&&b[1]){g+=b[1]*1.6*F;if(P[i].adj.some(j=>S.ow[j]===o&&S.b[j]&&S.b[j][1]))g+=b[1]*.3}if(b)t.w+=b[2];t.g+=g}
  S.ar.forEach(a=>{T[a.o].t+=a.n});
  S.ns.forEach((n,x)=>{const t=T[x];if(n.dead)return;let pt=0;ports.forEach(q=>{if(q!==x&&!(q<NPC&&S.t<(n.foe[q]||0)))pt++});n.pt=Math.min(pt,20);const tr=(t.w?t.w*(.5+n.pt*.07):0)*(n.d==3?1.5:1);t.tr=tr;t.g+=tr});
- S.ns.forEach((n,x)=>{const t=T[x];if(n.dead)return;let g=t.g,pg=0;n.pa.forEach(q=>{pg+=Math.min(T[q]?T[q].g:0,t.g)*.05*(n.d==3?1.5:1)});g=(g+pg)*(1+.08*n.tx[3])*(n.d==2?1.15:1);n.inc=r8(g);n.pg=r8(pg);n.tri=r8(t.tr);n.cap_=Math.round(t.c);n.tot=Math.round(t.t);n.pop=Math.round(t.p);n.pv=t.v;if(t.v>n.pk)n.pk=t.v});
+ S.ns.forEach((n,x)=>{const t=T[x];if(n.dead)return;let g=t.g,pg=0;n.pa.forEach(q=>{pg+=Math.min(T[q]?T[q].g:0,t.g)*.05*(n.d==3?1.5:1)});g=(g+pg)*(1+.08*n.tx[3])*(n.d==2?1.15:1);n.inc=r8(g);n.pg=r8(pg);n.tri=r8(t.tr);n.cap_=Math.round(t.c*(n.bot?dif().cap:1));n.tot=Math.round(t.t);n.pop=Math.round(t.p);n.pv=t.v;if(t.v>n.pk)n.pk=t.v});
  if(calc)return;
- S.ns.forEach(n=>{if(!n.dead)n.g=r8(n.g+n.inc*(n.bot?[.75,1,1.3][S.lv]:1))});
+ S.ns.forEach(n=>{if(!n.dead)n.g=r8(n.g+n.inc*(n.bot?dif().inc:1))});
  for(let i=0;i<P.length;i++){const o=S.ow[i],rad=S.rad[i]>S.t;if(!rad){const c=popCap(i);S.pp[i]=r8(S.pp[i]+cl((c-S.pp[i])*.012,-.5,3)+(S.pp[i]<c-.1?.125:0))}
   if(o>=NPC){if(S.tr[i]<S.g0[i]&&!rad)S.tr[i]=r8(Math.min(S.g0[i],S.tr[i]+S.g0[i]*.008))}
-  else if(!rad){const n=S.ns[o],q=1-n.tot/n.cap_;if(q>0){const r=S.pp[i]*.06*Math.min(1,q*1.6)*(1+.5*lv(i,'base'))*(1+.1*n.tx[4]);const at=n.rally>=0&&S.ow[n.rally]===o&&!S.ar.some(a=>a.s&&a.to==i)?n.rally:i;S.tr[at]=r8(S.tr[at]+r)}else if(q<-.05)S.tr[i]=r8(S.tr[i]*.997)}}
+  else if(!rad){const n=S.ns[o],q=1-n.tot/n.cap_;if(q>0){const r=S.pp[i]*.06*Math.min(1,q*1.6)*(1+.5*lv(i,'base'))*(1+.1*n.tx[4])*(n.bot?dif().rec:1);const at=n.rally>=0&&S.ow[n.rally]===o&&!S.ar.some(a=>a.s&&a.to==i)?n.rally:i;S.tr[at]=r8(S.tr[at]+r)}else if(q<-.05)S.tr[i]=r8(S.tr[i]*.997)}}
  for(const i in S.rad)if(S.rad[i]<=S.t)delete S.rad[i]}
 // ── 길 찾기: 땅은 우리와 동맹 땅만, 바다는 항구에서 출발
-function route(o,a,z){const D={},V={},H=[];const push=(c,n,f)=>{if(D[n]!=null&&D[n]<=c)return;D[n]=c;V[n]=f;let i=H.push([c,n])-1;while(i>0){const p=(i-1)>>1;if(H[p][0]<c||H[p][0]==c&&H[p][1]<=n)break;H[i]=H[p];i=p}H[i]=[c,n]};
+function route(o,a,z){const aid=S.ow[z]!==o&&allied(o,S.ow[z]),D={},V={},H=[];const push=(c,n,f)=>{if(D[n]!=null&&D[n]<=c)return;D[n]=c;V[n]=f;let i=H.push([c,n])-1;while(i>0){const p=(i-1)>>1;if(H[p][0]<c||H[p][0]==c&&H[p][1]<=n)break;H[i]=H[p];i=p}H[i]=[c,n]};
  const pop=()=>{const t=H[0],l=H.pop();if(H.length){let i=0;for(;;){let c=i*2+1;if(c>=H.length)break;if(c+1<H.length&&(H[c+1][0]<H[c][0]||H[c+1][0]==H[c][0]&&H[c+1][1]<H[c][1]))c++;if(l[0]<H[c][0]||l[0]==H[c][0]&&l[1]<=H[c][1])break;H[i]=H[c];i=c}H[i]=l}return t};
  push(0,a,-1);let g=0;while(H.length&&g++<4000){const[c,n]=pop();if(c>D[n])continue;if(n==z){const r=[n];let q=n;while(V[q]!=-1){q=V[q];r.push(q)}return r.reverse()}
-  if(n<SEA){const p=P[n];for(let k=0;k<p.adj.length;k++){const j=p.adj[k];if(j==z||allied(o,S.ow[j]))push(c+p.len[k]*4/TER[P[j].t][2],j,n)}if(p.co&&lv(n,'port'))push(c+30,n+SEA,n)}
+  if(n<SEA){const p=P[n];for(let k=0;k<p.adj.length;k++){const j=p.adj[k];const al=allied(o,S.ow[j]);if(j==z||al||aid&&S.ow[j]>=NPC)push(c+p.len[k]*(al||j==z?4:8)/TER[P[j].t][2],j,n)}if(p.co&&lv(n,'port'))push(c+30,n+SEA,n)}
   else{const p=P[n-SEA];for(const s of p.sea)push(c+s.l,s.to+SEA,n);if(p.i==z||p.i!=a&&allied(o,S.ow[p.i]))push(c+30,p.i,n)}}return null}
 const legLen=(a,b)=>a>=SEA&&b>=SEA?P[a-SEA].sea.find(s=>s.to==b-SEA).l:a>=SEA||b>=SEA?10:P[a].len[P[a].adj.indexOf(b)];
-function send(o,from,to,pct){if(S.ow[from]!==o||from==to)return null;const n=Math.floor(S.tr[from]*pct/100);if(n<5||S.ar.length>1500)return null;const r=route(o,from,to);if(!r)return null;S.tr[from]=r8(S.tr[from]-n);const a={i:S.id++,o,n,r,k:0,p:0,s:0,to};S.ar.push(a);return a}
+function send(o,from,to,pct){if(S.ow[from]!==o||from==to)return null;const n=Math.floor(S.tr[from]*pct/100);if(n<5||S.ar.length>1500)return null;const r=route(o,from,to);if(!r)return null;S.tr[from]=r8(S.tr[from]-n);const a={i:S.id++,o,n,r,k:0,p:0,s:0,to};if(S.ow[to]!==o&&allied(o,S.ow[to]))a.h=1;S.ar.push(a);return a}
 // ── 전투력
-const atkM=(o,sea)=>{const n=S.ns[o];return(1+.07*n.tx[0])*(n.d==0?1.1:1)*(sea?.78:1)};
+const atkM=(o,sea,w)=>{const n=S.ns[o];return(n.bot&&w<NPC&&!S.ns[w].bot?dif().atk:1)*(1+.07*n.tx[0])*(n.d==0?1.1:1)*(sea?.78:1)};
 function defM(i){const n=ownN(i);return TER[P[i].t][1]*(1+.35*TFX[P[i].t][1]*lv(i,'fort'))*(n?(1+.07*n.tx[1])*(n.d==1?1.15:1)*(n.cap==i?1.2:1)*(S.t<n.tm?.8:1):1)}
 function hostileMark(a,b){if(a<NPC&&b<NPC){S.ns[a].foe[b]=S.ns[b].foe[a]=S.t+60*TPS}}
 function capture(i,a){const old=S.ow[i],o=a.o,n=S.ns[o];S.ow[i]=o;S.tr[i]=r8(Math.max(1,a.n));S.pp[i]=r8(S.pp[i]*.9);n.k++;let loot=15+S.pp[i]*.35;const b=S.b[i];if(b){for(let k=0;k<8;k++)if(b[k]&&rnd()<.25)b[k]--}S.cs=S.cs.filter(c=>c[0]!=i);
@@ -81,20 +86,21 @@ function capture(i,a){const old=S.ow[i],o=a.o,n=S.ns[o];S.ow[i]=o;S.tr[i]=r8(Mat
   if(!S.ow.includes(old)){loot+=v.g;v.g=0;dissolve(old);EV.push({k:'dead',o:old,by:o})}}
  n.g=r8(n.g+loot)}
 function home(a){// 돌아갈 곳
- const q=a.r.slice(0,a.k+2).reverse();a.r=q;a.k=0;a.p=a.s?0:Math.max(0,legLen(q[0],q[1]||q[0])-a.p);a.s=0;a.to=q[q.length-1];if(q.length<2){if(S.ow[q[0]]===a.o)S.tr[q[0]]+=a.n;a.n=0}}
+ const q=a.r.slice(0,a.k+(a.s?1:2)).reverse();a.r=q;a.k=0;a.p=a.s?0:Math.max(0,legLen(q[0],q[1]||q[0])-a.p);a.s=0;a.to=q[q.length-1];if(q.length<2){if(S.ow[q[0]]===a.o)S.tr[q[0]]+=a.n;a.n=0}}
 function armies(){const A=S.ar,EDG={};
  for(const a of A){if(a.s||a.n<=0)continue;const u=a.r[a.k],v=a.r[a.k+1],sea=u>=SEA||v>=SEA,n=S.ns[a.o],sp=(sea?(u>=SEA&&v>=SEA?30:9):7*TER[P[v].t][2])*(1+.12*n.tx[2]);a.p+=sp/TPS;const L=legLen(u,v);
   if(a.p<L){if(!(u<SEA&&v>=SEA)){const e=u<v?u+'_'+v:v+'_'+u;(EDG[e]=EDG[e]||[]).push(a)}continue}
   a.p=0;a.k++;const at=a.r[a.k],last=a.k==a.r.length-1;if(at>=SEA){if(last)a.n=0;continue}
-  const o=S.ow[at];if(allied(a.o,o)){if(last){S.tr[at]=r8(S.tr[at]+a.n);if(o!==a.o)EV.push({k:'aid',o:a.o,to:o,n:Math.round(a.n),i:at});a.n=0}continue}
+  const o=S.ow[at];if(a.h&&!last&&o>=NPC)continue;if(allied(a.o,o)){if(last){S.tr[at]=r8(S.tr[at]+a.n);if(o!==a.o)EV.push({k:'aid',o:a.o,to:o,n:Math.round(a.n),i:at});a.n=0}continue}
+  if((S.ns[a.o].tru?.[o]||0)>S.t){home(a);continue}
   if(inPeace(o)||inPeace(a.o)&&o<NPC){home(a);EV.push({k:'peace',o:a.o,i:at});continue}
-  const j=A.find(z=>z.s&&z.o==a.o&&z.r[z.k]==at&&z.n>0);a.s=1;a.to=at;a.sea=u>=SEA?1:0;hostileMark(a.o,o);if(o<NPC&&S.ns[a.o].al.length>0&&0)0;EV.push({k:'siege',o:a.o,i:at,d:o});if(j){j.n+=a.n;j.sea=j.sea&&a.sea;a.n=0}}
+  const j=A.find(z=>z.s&&z.o==a.o&&z.r[z.k]==at&&z.n>0);a.s=1;a.to=at;a.sea=u>=SEA?1:0;hostileMark(a.o,o);if(o<NPC&&!S.ns[a.o].bot&&S.ns[o].bot){(S.ns[a.o].hit=S.ns[a.o].hit||{})[o]=S.t+Math.round(60*TPS*(S.o.sp||1));if(S.ns[o].tru)delete S.ns[o].tru[a.o]}EV.push({k:'siege',o:a.o,i:at,d:o});if(j){j.n+=a.n;j.sea=j.sea&&a.sea;a.n=0}}
  // 마주친 군대
  for(const e in EDG){const l=EDG[e];if(l.length<2)continue;for(let x=0;x<l.length;x++)for(let y=x+1;y<l.length;y++){const a=l[x],b=l[y];if(a.n<=0||b.n<=0||allied(a.o,b.o)||a.r[a.k]==b.r[b.k]||inPeace(a.o)||inPeace(b.o))continue;const L=legLen(a.r[a.k],a.r[a.k+1]);if(a.p+b.p<L)continue;const A1=a.n*atkM(a.o),B1=b.n*atkM(b.o);EV.push({k:'clash',a:a.i,x:a.r[a.k],y:a.r[a.k+1],p:a.p/L,o:a.o,n:Math.round(Math.min(a.n,b.n))});hostileMark(a.o,b.o);if(A1>=B1){a.n=r8((A1-B1*.9)/A1*a.n);b.n=0}else{b.n=r8((B1-A1*.9)/B1*b.n);a.n=0}}}
  // 공성전
  const G={};for(const a of A)if(a.s&&a.n>0)(G[a.r[a.k]]=G[a.r[a.k]]||[]).push(a);
- for(const q of Object.keys(G).map(Number).sort((a,b)=>a-b)){let l=G[q];const o=S.ow[q];l=l.filter(a=>{if(allied(a.o,o)){S.tr[q]=r8(S.tr[q]+a.n);a.n=0;return false}return true});if(!l.length)continue;const dm=defM(q),K=.013;let sum=0,ef=0;l.forEach(a=>{sum+=a.n;ef+=a.n*atkM(a.o,a.sea)});const df=S.tr[q]*dm;
-  l.forEach(a=>{a.n=r8(a.n-TFX[P[q].t][3]*(K*df/atkM(a.o,a.sea)+1.5)*a.n/sum)});S.tr[q]=r8(S.tr[q]-K*ef/dm-3);
+ for(const q of Object.keys(G).map(Number).sort((a,b)=>a-b)){let l=G[q];const o=S.ow[q];l=l.filter(a=>{if(allied(a.o,o)){S.tr[q]=r8(S.tr[q]+a.n);a.n=0;return false}return true});if(!l.length)continue;const dm=defM(q),K=.013;let sum=0,ef=0;l.forEach(a=>{sum+=a.n;ef+=a.n*atkM(a.o,a.sea,o)});const df=S.tr[q]*dm;
+  l.forEach(a=>{a.n=r8(a.n-TFX[P[q].t][3]*(K*df/atkM(a.o,a.sea,o)+1.5)*a.n/sum)});S.tr[q]=r8(S.tr[q]-K*ef/dm-3);
   if(S.tr[q]<=0){S.tr[q]=0;const w=l.filter(a=>a.n>0).sort((a,b)=>b.n-a.n||a.i-b.i);if(w.length){capture(q,w[0]);w[0].n=0;w.slice(1).forEach(a=>{if(allied(a.o,w[0].o)){S.tr[q]=r8(S.tr[q]+a.n);a.n=0}})}}}
  S.ar=S.ar.filter(a=>a.n>=1&&!S.ns[a.o].dead)}
 // ── 건설
@@ -123,24 +129,33 @@ function exec(o,c){const n=S.ns[o],[k,a,b,d]=c;if(S.over)return;
  if(k=='m'){if(!I(a,0,P.length-1)||!I(b,1,100)||!Array.isArray(d))return;const t=S.ow[a];if(!allied(o,t)&&(inPeace(t)||inPeace(o)&&t<NPC))return;d.slice(0,40).forEach(s=>{if(I(s,0,P.length-1))send(o,s,a,b)})}
  else if(k=='b'){if(I(a,0,P.length-1)&&I(b,0,7)&&!canBuild(o,a,b)){n.g=r8(n.g-bCost(o,a,b));S.cs.push([a,b,S.t+(b==7?20:7)*TPS])}}
  else if(k=='t'){if(I(a,0,4)&&n.tx[a]<5&&n.g>=TXC(n.tx[a])){n.g=r8(n.g-TXC(n.tx[a]));n.tx[a]++;EV.push({k:'tech',o,a})}}
- else if(k=='a'){if(!live(a)||a==o||n.al.includes(a))return;const m=S.ns[a];if(n.ra.includes(a)){if(n.al.length>=3||m.al.length>=3){n.ra=n.ra.filter(x=>x!=a);return}n.ra=n.ra.filter(x=>x!=a);m.ra=m.ra.filter(x=>x!=o);n.al.push(a);m.al.push(o);delete n.foe[a];delete m.foe[o];S.ar.forEach(z=>{if(z.n>0&&(z.o==o&&S.ow[z.to]===a||z.o==a&&S.ow[z.to]===o))home(z)});EV.push({k:'ally',o,a})}else if(!m.ra.includes(o)&&m.ra.length<12){m.ra.push(o);EV.push({k:'ask',o,a})}}
+ else if(k=='a'){if(!live(a)||a==o||n.al.includes(a))return;const m=S.ns[a];if(n.ra.includes(a)){if(n.al.length>=3||m.al.length>=3){const f=n.al.length>=3;EV.push({k:'no',o:a,a:o,w:f?1:0},{k:'no',o,a,w:f?0:1});n.ra=n.ra.filter(x=>x!=a);return}n.ra=n.ra.filter(x=>x!=a);m.ra=m.ra.filter(x=>x!=o);n.al.push(a);m.al.push(o);delete n.foe[a];delete m.foe[o];S.ar.forEach(z=>{if(z.n>0&&(z.o==o&&S.ow[z.to]===a||z.o==a&&S.ow[z.to]===o))home(z)});EV.push({k:'ally',o,a})}else if(!m.ra.includes(o)&&m.ra.length<12){m.ra.push(o);EV.push({k:'ask',o,a})}}
  else if(k=='A'){if(!live(a))return;const m=S.ns[a];if(n.al.includes(a)){n.al=n.al.filter(x=>x!=a);m.al=m.al.filter(x=>x!=o);n.tm=S.t+45*TPS;EV.push({k:'betray',o,a});S.ar.forEach(z=>{if((z.o==o||z.o==a)&&!z.s&&(S.ow[z.to]===(z.o==o?a:o)))home(z)})}else n.ra=n.ra.filter(x=>x!=a)}
  else if(k=='p'){if(!live(a)||a==o||n.pa.includes(a))return;const m=S.ns[a];if(n.rp.includes(a)){n.rp=n.rp.filter(x=>x!=a);m.rp=m.rp.filter(x=>x!=o);if(n.pa.length>=6||m.pa.length>=6)return;n.pa.push(a);m.pa.push(o);EV.push({k:'pact',o,a})}else if(!m.rp.includes(o)&&m.rp.length<12){m.rp.push(o);EV.push({k:'askp',o,a})}}
  else if(k=='P'){if(!live(a))return;const m=S.ns[a];n.pa=n.pa.filter(x=>x!=a);m.pa=m.pa.filter(x=>x!=o);n.rp=n.rp.filter(x=>x!=a)}
- else if(k=='g'){if(live(a)&&a!=o&&I(b,1,100000)&&n.g>=b){n.g=r8(n.g-b);S.ns[a].g=r8(S.ns[a].g+b);EV.push({k:'gift',o,a,n:b})}}
+ else if(k=='g'){if(live(a)&&a!=o&&I(b,1,100000)&&n.g>=b){n.g=r8(n.g-b);S.ns[a].g=r8(S.ns[a].g+b);EV.push({k:'gift',o,a,n:b});const m=S.ns[a];if(m.bot&&!n.bot&&b>=100){m.tru=m.tru||{};m.tru[o]=Math.min(Math.max(S.t,m.tru[o]||0)+Math.round(b/100*60*TPS*sp()),S.t+Math.round(300*TPS*sp()));S.ar.forEach(z=>{if(z.n>0&&z.o==a&&S.ow[z.to]===o)home(z)});EV.push({k:'truce',o:a,a:o,t:m.tru[o]})}}}
  else if(k=='r'){n.rally=I(a,0,P.length-1)&&S.ow[a]===o?a:-1}
  else if(k=='v'){const z=S.ar.find(z=>z.i===a&&z.o==o);if(z)home(z)}
- else if(k=='e'){if(live(a)&&I(b,0,7))EV.push({k:'emo',o,a,b})}
+ else if(k=='e'){if(live(a)&&I(b,0,7)){EV.push({k:'emo',o,a,b});if(b==1&&a!=o)exec(o,['a',a]);if((b==2||b==4)&&S.ns[a].bot&&n.al.includes(a))assist(a,o,b==4)}}
  else if(k=='s'){if(!I(a,0,P.length-1)||canStrike(o,a))return;const f=strikeFrom(o,a,5,AIRR);n.g=r8(n.g-60);n.air=S.t+15*TPS;const q=aaAt(a)&&!allied(o,S.ow[a])?.072:.18*TFX[P[a].t][4];let x=0;if(allied(o,S.ow[a]))S.ar.forEach(z=>{if(z.s&&z.to==a&&!allied(z.o,o)){x+=z.n*q;z.n=r8(z.n*(1-q));hostileMark(o,z.o)}});else{x=S.tr[a]*q;S.tr[a]=r8(S.tr[a]*(1-q));hostileMark(o,S.ow[a]);if(q>.1&&lv(a,'fort')&&rnd()<.25)S.b[a][3]--}EV.push({k:'air',o,f,i:a,n:Math.round(x)})}
  else if(k=='n'){if(!I(a,0,P.length-1)||canNuke(o,a))return;const f=strikeFrom(o,a,7,NUKR),hit=!(aaAt(a)&&rnd()<.5);n.g=r8(n.g-900);n.nk=S.t+90*TPS;hostileMark(o,S.ow[a]);if(hit){S.tr[a]=r8(S.tr[a]*.25);S.pp[a]=r8(S.pp[a]*.5);if(S.b[a])S.b[a]=S.b[a].map(x=>x?x-1:0);S.rad[a]=S.t+60*TPS;S.ar.forEach(z=>{if(z.s&&z.to==a)z.n=r8(z.n*.3)})}EV.push({k:'nuke',o,f,i:a,hit})}
  else if(k=='z')pause(o);
  else if(k=='q'){dissolve(o);EV.push({k:'dead',o,by:-1})}}
 // ── 봇
-function bot(n){const o=n.id,own=[],bd=[];for(let i=0;i<P.length;i++)if(S.ow[i]===o){own.push(i);if(P[i].adj.some(j=>!allied(o,S.ow[j])))bd.push(i)}if(!own.length)return;
+// 동맹 봇에게 부탁: 원군 요청(우리 땅으로) 또는 함께 공격(우리가 공격 중인 적 땅으로)
+function assist(a,o,atk){const m=S.ns[a],no=w=>EV.push({k:'nohelp',o:a,a:o,w,s:m.hr||0});if(S.t<(m.hr||0))return no(0);let z=null;
+ if(atk){z=S.ar.filter(z=>z.o==o&&S.ow[z.to]!==o&&!allied(o,S.ow[z.to])&&!allied(a,S.ow[z.to])&&!inPeace(S.ow[z.to])&&!(inPeace(a)&&S.ow[z.to]<NPC)).sort((x,y)=>y.s-x.s||y.n-x.n||x.i-y.i)[0];if(!z)return no(1)}
+ const to=z?z.to:(S.ar.find(z=>z.s&&S.ow[z.to]===o)?.to??S.ns[o].cap),l=P.filter(p=>S.ow[p.i]===a&&S.tr[p.i]>120&&!S.ar.some(q=>q.s&&q.to==p.i)).map(p=>p.i).sort((x,y)=>wd(x,to)-wd(y,to)||x-y).slice(0,6);let k=0,t=0;
+ for(const i of l){if(k>1)break;const q=send(a,i,to,50);if(q){k++;t+=q.n}}if(!k)return no(2);m.hr=S.t+Math.round(30*TPS*sp());EV.push({k:'help',o:a,to:o,i:to,n:t,atk:atk?1:0})}
+function unally(a,b){const n=S.ns[a],m=S.ns[b];n.al=n.al.filter(x=>x!=b);m.al=m.al.filter(x=>x!=a);S.ar.forEach(z=>{if(!z.s&&(z.o==a&&S.ow[z.to]===b||z.o==b&&S.ow[z.to]===a))home(z)})}
+function bot(n){const D=dif(),o=n.id,own=[],bd=[];for(let i=0;i<P.length;i++)if(S.ow[i]===o){own.push(i);if(P[i].adj.some(j=>!allied(o,S.ow[j])))bd.push(i)}if(!own.length)return;
  // 외교
  // 사람이 보낸 제안은 싸우던 사이라도 받아들임. 동맹 자리가 찼을 때만 이유를 알리고 거절
- while(n.ra.length){const q=n.ra[0];if(live(q)&&(!S.ns[q].bot||S.t>(n.foe[q]||0)&&n.al.length<2&&rnd()<.6)){if(n.al.length>=3||S.ns[q].al.length>=3)EV.push({k:'no',o,a:q,w:n.al.length>=3?0:1});else exec(o,['a',q])}n.ra=n.ra.filter(x=>x!=q)}while(n.rp.length){const q=n.rp[0];if(live(q)&&(!S.ns[q].bot||S.t>(n.foe[q]||0))){if(n.pa.length>=6||S.ns[q].pa.length>=6)EV.push({k:'no',o,a:q,w:2});else exec(o,['p',q])}n.rp=n.rp.filter(x=>x!=q)}
+ while(n.ra.length){const q=n.ra[0];if(live(q)&&(!S.ns[q].bot||S.t>(n.foe[q]||0)&&n.al.length<2&&rnd()<.6)){if(!S.ns[q].bot&&n.al.length>=3&&S.ns[q].al.length<3){const w=n.al.find(x=>S.ns[x].bot);if(w!=null)unally(o,w)}if(n.al.length>=3||S.ns[q].al.length>=3)EV.push({k:'no',o,a:q,w:n.al.length>=3?0:1});else exec(o,['a',q])}n.ra=n.ra.filter(x=>x!=q)}while(n.rp.length){const q=n.rp[0];if(live(q)&&(!S.ns[q].bot||S.t>(n.foe[q]||0))){if(n.pa.length>=6||S.ns[q].pa.length>=6)EV.push({k:'no',o,a:q,w:2});else exec(o,['p',q])}n.rp=n.rp.filter(x=>x!=q)}
  if(rnd()<.02&&n.pa.length<3){const q=ri(S.ns.length);if(live(q)&&q!=o&&S.t>(n.foe[q]||0)&&S.ns[q].bot)exec(o,['p',q])}
+ // 공격받는 동맹 참가자에게 원군
+ if(S.t>(n.hp||0)){const z=S.ar.find(z=>z.s&&n.al.includes(S.ow[z.to])&&!S.ns[S.ow[z.to]].bot&&!allied(o,z.o));if(z){n.hp=S.t+Math.round(25*TPS*sp());const l=own.filter(i=>S.tr[i]>300&&!S.ar.some(a=>a.s&&a.to==i)).sort((a,b)=>wd(a,z.to)-wd(b,z.to)||a-b).slice(0,3);for(const i of l)if(send(o,i,z.to,40)){EV.push({k:'help',o,to:S.ow[z.to],i:z.to});break}}}
+ if((Math.floor(S.t/15)+o)%D.th)return;
  // 건설과 연구
  for(let g=0;g<2&&n.g>300;g++){const r=rnd();if(r<.12){const t=ri(5);if(n.tx[t]<4&&n.g>TXC(n.tx[t]))exec(o,['t',t]);continue}let k=r<.42?0:r<.66?1:r<.76?4:r<.86?3:r<.94?2:r<.97?6:5,i=k==3||k==6?(bd.length?bd[ri(bd.length)]:own[0]):own[ri(own.length)];if(!canBuild(o,i,k))exec(o,['b',i,k])}
  if(S.t<n.born+3*TPS)return;
@@ -150,13 +165,13 @@ function bot(n){const o=n.id,own=[],bd=[];for(let i=0;i<P.length;i++)if(S.ow[i]=
  let mv=0;for(const i of own){if(mv>2)break;if(S.tr[i]>250&&!bd.includes(i)&&n.rally>=0){if(send(o,i,n.rally,85))mv++}}
  const out=S.ar.reduce((s,a)=>s+(a.o==o?a.n:0),0);if(out>n.tot*.6)return;
  // 약한 이웃 공격
- const T={};bd.forEach(i=>P[i].adj.forEach(j=>{if(!allied(o,S.ow[j]))(T[j]=T[j]||[]).push(i)}));let best=null,bs=0;const lim=1.25+(S.lv==0?.3:0);
- for(const q in T){const j=+q,w=S.ow[j];if(inPeace(w)||inPeace(o)&&w<NPC)continue;if(S.ar.some(a=>a.o==o&&a.to==j))continue;const nd=S.tr[j]*defM(j);let av=0;T[q].forEach(i=>av+=S.tr[i]*.75);av*=atkM(o);if(av<nd*lim)continue;const hv=S.b[j]?S.b[j][0]+S.b[j][1]:0;let s=(P[j].d+6+hv*3)/(nd+150)*(w<NPC?(S.t<(n.foe[w]||0)?1.6:S.ns[w].bot?.6:.5):1)*(.7+rnd()*.6);if(s>bs){bs=s;best=[j,T[q],nd]}}
+ const T={};bd.forEach(i=>P[i].adj.forEach(j=>{if(!allied(o,S.ow[j]))(T[j]=T[j]||[]).push(i)}));let best=null,bs=0;const lim=D.lim,hot={};S.ar.forEach(a=>{const w=S.ow[a.to];if(w<NPC&&!S.ns[w].bot&&S.ns[a.o].bot&&!allied(a.o,w))hot[w]=(hot[w]||0)+1});
+ for(const q in T){const j=+q,w=S.ow[j];if(inPeace(w)||inPeace(o)&&w<NPC)continue;if(w<NPC&&!S.ns[w].bot&&(!mayHit(o,w)||(hot[w]||0)>=D.mx))continue;if(S.ar.some(a=>a.o==o&&a.to==j))continue;const nd=S.tr[j]*defM(j);let av=0;T[q].forEach(i=>av+=S.tr[i]*.75);av*=atkM(o);if(av<nd*lim)continue;const hv=S.b[j]?S.b[j][0]+S.b[j][1]:0;let s=(P[j].d+6+hv*3)/(nd+150)*(w<NPC?(S.t<(n.foe[w]||0)?1.6:S.ns[w].bot?.6:1)*(S.ns[w].bot?1:D.hw):1)*(.7+rnd()*.6);if(s>bs){bs=s;best=[j,T[q],nd]}}
  if(best){let need=best[2]*1.5/atkM(o);best[1].sort((a,b)=>S.tr[b]-S.tr[a]||a-b).forEach(i=>{if(need>0){const pc=cl(Math.ceil(need/S.tr[i]*100),20,75);need-=S.tr[i]*pc/100;send(o,i,best[0],pc)}});return}
  // 막히면 바다로
- if(rnd()<.25&&(n.tot>n.cap_*.55)){const pt=own.filter(i=>lv(i,'port')&&S.tr[i]>300);if(!pt.length){const c=own.filter(i=>P[i].co&&!canBuild(o,i,2));if(c.length)exec(o,['b',c[ri(c.length)],2]);else if(own.some(i=>lv(i,'port')))n.rally=own.find(i=>lv(i,'port'));return}const f=pt[ri(pt.length)];let c=null,cs=0;P[f].sea.forEach(s=>{P[s.to].sea.concat([{to:s.to}]).forEach(z=>{const j=z.to,w=S.ow[j];if(allied(o,w)||inPeace(w)||inPeace(o)&&w<NPC)return;const nd=S.tr[j]*defM(j)/.78;if(S.tr[f]*.85*atkM(o)>nd*1.4){const v=(P[j].d+4)/(nd+150);if(v>cs){cs=v;c=j}}})});if(c!=null)send(o,f,c,85)}
- if(n.nk<S.t&&S.t>nukeT()&&n.g>1600&&own.some(i=>lv(i,'silo'))){const e=Object.keys(n.foe).map(Number).filter(q=>live(q)&&n.foe[q]>S.t);if(e.length){const v=P.filter(p=>S.ow[p.i]===e[0]).sort((a,b)=>S.tr[b.i]-S.tr[a.i]||a.i-b.i)[0];if(v)exec(o,['n',v.i])}}
- if(lv(own[0],'air')||rnd()<.3){for(const q in T){if(!canStrike(o,+q)&&S.ow[q]<NPC){exec(o,['s',+q]);break}}}}
+ if(rnd()<.25&&(n.tot>n.cap_*.55)){const pt=own.filter(i=>lv(i,'port')&&S.tr[i]>300);if(!pt.length){const c=own.filter(i=>P[i].co&&!canBuild(o,i,2));if(c.length)exec(o,['b',c[ri(c.length)],2]);else if(own.some(i=>lv(i,'port')))n.rally=own.find(i=>lv(i,'port'));return}const f=pt[ri(pt.length)];let c=null,cs=0;P[f].sea.forEach(s=>{P[s.to].sea.concat([{to:s.to}]).forEach(z=>{const j=z.to,w=S.ow[j];if(allied(o,w)||inPeace(w)||inPeace(o)&&w<NPC||w<NPC&&!S.ns[w].bot&&(S.lv==0||!mayHit(o,w)||(hot[w]||0)>=D.mx))return;const nd=S.tr[j]*defM(j)/.78;if(S.tr[f]*.85*atkM(o)>nd*1.4){const v=(P[j].d+4)/(nd+150);if(v>cs){cs=v;c=j}}})});if(c!=null)send(o,f,c,85)}
+ if(S.lv>0&&n.nk<S.t&&S.t>nukeT()&&n.g>1600&&own.some(i=>lv(i,'silo'))){const e=Object.keys(n.foe).map(Number).filter(q=>live(q)&&n.foe[q]>S.t);if(e.length){const v=P.filter(p=>S.ow[p.i]===e[0]).sort((a,b)=>S.tr[b.i]-S.tr[a.i]||a.i-b.i)[0];if(v)exec(o,['n',v.i])}}
+ if(lv(own[0],'air')||rnd()<.3){for(const q in T){if(!canStrike(o,+q)&&S.ow[q]<NPC&&(S.ns[S.ow[q]].bot||S.lv>0&&mayHit(o,S.ow[q]))){exec(o,['s',+q]);break}}}}
 // ── 한 틱 (0.2초). cmds = [[참가자키, 번호, 명령], ...]
 function step(cmds){S.nt++;if(cmds)for(const c of cmds){if(!Array.isArray(c))continue;const[k,q,m]=c;if(typeof k!='string'||!Number.isInteger(q)||q<=(S.sq[k]||0))continue;S.sq[k]=q;try{apply(k,m)}catch(e){}}
  if(S.pz&&!S.over){if(S.pz>0)S.pz--;return}S.t++;if(S.over)return;armies();
